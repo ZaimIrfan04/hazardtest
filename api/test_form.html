@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html>
+<body>
+<form id="f">
+  Name: <input name="user_name" value="Test User"><br>
+  Category: <input name="hazard_category" value="Road Hazard"><br>
+  Description: <input name="hazard_description" value="Big pothole"><br>
+  <button type="button" onclick="submitForm()">Submit</button>
+</form>
+<pre id="result"></pre>
+
+<script>
+function submitForm() {
+  const data = {
+    user_name: document.querySelector('[name=user_name]').value,
+    user_agent: navigator.userAgent,
+    device_info: "Test Browser",
+    latitude: 6.4214,
+    longitude: 100.1986,
+    hazard_category: document.querySelector('[name=hazard_category]').value,
+    hazard_description: document.querySelector('[name=hazard_description]').value
+  };
+
+  fetch('report_hazard.php', {
+    method: 'POST',
+    body: JSON.stringify(data)
+  })
+  .then(r => r.text())
+  .then(t => document.getElementById('result').textContent = t);
+}
+</script>
+</body>
+</html>

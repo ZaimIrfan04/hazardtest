@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Active Hazard Map & Reporting</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
+    <link rel="stylesheet" href="style.css?v=3">
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+</head>
+<body>
+
+    <header>
+        <div class="logo" style="cursor: pointer;" onclick="location.href='index.html'">
+            <div class="pulse-dot"></div>
+            <span>Hazard</span>Radar
+        </div>
+        <nav class="nav-links">
+            <a href="index.html" class="nav-link active">Dashboard</a>
+            <a href="about.html" class="nav-link">About</a>
+        </nav>
+    </header>
+
+    <main>
+        <!-- Map Panel -->
+        <div class="map-container">
+            <div id="map"></div>
+            <div class="map-tip">
+                <div class="map-tip-glow"></div>
+                Click anywhere on the map to pin a hazard location
+            </div>
+        </div>
+
+        <!-- Sidebar Control Panel -->
+        <div class="sidebar">
+            <!-- Form Card -->
+            <div class="card">
+                <h3 class="card-title">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: var(--accent-orange);"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+                    Report New Hazard
+                </h3>
+                <form id="hazardForm">
+                    <div class="form-group">
+                        <label for="user_name">Reporter Name</label>
+                        <input type="text" id="user_name" name="user_name" placeholder="Enter your name" required>
+                    </div>
+
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="hazard_category">Category</label>
+                            <select id="hazard_category" name="hazard_category" required>
+                                <option value="Road Hazard">Road Hazard</option>
+                                <option value="Environmental Hazard">Environmental Hazard</option>
+                                <option value="Building Hazard">Building Hazard</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label for="device_info">Device</label>
+                            <input type="text" id="device_info" name="device_info" value="Web Dashboard" readonly>
+                        </div>
+                    </div>
+
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="latitude">Latitude</label>
+                            <input type="number" step="any" id="latitude" name="latitude" required readonly placeholder="Click map">
+                        </div>
+                        <div class="form-group">
+                            <label for="longitude">Longitude</label>
+                            <input type="number" step="any" id="longitude" name="longitude" required readonly placeholder="Click map">
+                        </div>
+                    </div>
+
+                    <button type="button" id="locateBtn" class="btn" style="background: rgba(56, 189, 248, 0.1); color: var(--accent-blue); border: 1px solid rgba(56, 189, 248, 0.3); box-shadow: none; margin-bottom: 1.25rem; font-size: 0.9rem; padding: 0.6rem;">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right: 0.25rem; vertical-align: middle;"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="3"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/></svg>
+                        Use Current Location
+                    </button>
+
+                    <div class="form-group">
+                        <label for="hazard_description">Hazard Description</label>
+                        <textarea id="hazard_description" name="hazard_description" placeholder="Describe the hazard (e.g. large pothole in middle lane, flooded road...)" required></textarea>
+                    </div>
+
+                    <button type="submit" class="btn">
+                        Submit Report
+                    </button>
+                </form>
+            </div>
+
+            <!-- List Card -->
+            <div class="card" style="flex: 1; display: flex; flex-direction: column;">
+                <h3 class="card-title">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: var(--accent-blue);"><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+                    Recent Reports
+                </h3>
+                <div class="reports-feed" id="reportsFeed">
+                    <!-- Dynamic reports will load here -->
+                    <div style="text-align: center; color: var(--text-secondary); padding: 2rem 0;">Loading reports...</div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        let map;
+        let activeMarker = null;
+        let markersGroup;
+        let reportsData = [];
+
+        // Setup custom pin colors for map markers
+        function getIconUrl(category) {
+            // Standard leaflet colors matched to categories
+            switch(category) {
+                case 'Road Hazard': return 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-red.png';
+                case 'Weather':
+                case 'Environmental Hazard':
+                case 'Enviromental Hazard': 
+                    return 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-blue.png';
+                case 'Accident':
+                case 'Building Hazard': 
+                    return 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-orange.png';
+                default: return 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-green.png';
+            }
+        }
+
+        function initMap() {
+            // Center around default location (from testing data)
+            const defaultLat = 6.4214;
+            const defaultLng = 100.1986;
+
+            map = L.map('map', {
+                zoomControl: false
+            }).setView([defaultLat, defaultLng], 14);
+
+            L.control.zoom({
+                position: 'topright'
+            }).addTo(map);
+
+            // Add dark theme base layer map tiles
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                maxZoom: 19,
+                attribution: '© OpenStreetMap'
+            }).addTo(map);
+
+            markersGroup = L.layerGroup().addTo(map);
+
+            // Set coordinates on map click
+            map.on('click', function(e) {
+                const lat = e.latlng.lat.toFixed(6);
+                const lng = e.latlng.lng.toFixed(6);
+
+                document.getElementById('latitude').value = lat;
+                document.getElementById('longitude').value = lng;
+
+                if (activeMarker) {
+                    activeMarker.setLatLng(e.latlng);
+                } else {
+                    const selectorIcon = L.icon({
+                        iconUrl: 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-gold.png',
+                        shadowUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/0.7.7/images/marker-shadow.png',
+                        iconSize: [25, 41],
+                        iconAnchor: [12, 41],
+                        popupAnchor: [1, -34],
+                        shadowSize: [41, 41]
+                    });
+                    activeMarker = L.marker(e.latlng, { icon: selectorIcon, draggable: true }).addTo(map);
+                    activeMarker.on('dragend', function(event) {
+                        const newPos = event.target.getLatLng();
+                        document.getElementById('latitude').value = newPos.lat.toFixed(6);
+                        document.getElementById('longitude').value = newPos.lng.toFixed(6);
+                    });
+                }
+            });
+        }
+
+        function getCategoryBadgeClass(category) {
+            switch(category) {
+                case 'Road Hazard': return 'badge-road';
+                case 'Weather':
+                case 'Environmental Hazard':
+                case 'Enviromental Hazard': 
+                    return 'badge-weather';
+                case 'Accident':
+                case 'Building Hazard': 
+                    return 'badge-accident';
+                default: return 'badge-other';
+            }
+        }
+
+        function loadReports() {
+            fetch('api/get_hazards.php')
+                .then(res => res.json())
+                .then(data => {
+                    reportsData = data;
+                    markersGroup.clearLayers();
+                    const feed = document.getElementById('reportsFeed');
+                    
+                    if (data.length === 0) {
+                        feed.innerHTML = `<div style="text-align: center; color: var(--text-secondary); padding: 2rem 0;">No hazards reported yet.</div>`;
+                        return;
+                    }
+
+                    feed.innerHTML = '';
+                    data.forEach(item => {
+                        // Add marker to map
+                        const markerIcon = L.icon({
+                            iconUrl: getIconUrl(item.hazard_category),
+                            shadowUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/0.7.7/images/marker-shadow.png',
+                            iconSize: [25, 41],
+                            iconAnchor: [12, 41],
+                            popupAnchor: [1, -34],
+                            shadowSize: [41, 41]
+                        });
+
+                        const popupContent = `
+                            <div style="font-family: 'Outfit', sans-serif; color: #0f172a;">
+                                <strong style="font-size: 1rem;">${item.hazard_category}</strong><br>
+                                <span style="font-size: 0.85rem; color: #475569;">${item.hazard_description}</span><br>
+                                <span style="font-size: 0.75rem; color: #94a3b8; margin-top: 5px; display: block;">Reported by: ${item.user_name}</span>
+                            </div>
+                        `;
+
+                        const marker = L.marker([item.latitude, item.longitude], { icon: markerIcon })
+                            .bindPopup(popupContent);
+                        
+                        markersGroup.addLayer(marker);
+
+                        // Add to recent feed list
+                        const formattedTime = new Date(item.report_datetime || item.created_at).toLocaleString();
+                        const card = document.createElement('div');
+                        card.className = 'report-item';
+                        card.innerHTML = `
+                            <div class="report-header">
+                                <span class="category-badge ${getCategoryBadgeClass(item.hazard_category)}">${item.hazard_category}</span>
+                                <span class="report-time">${formattedTime}</span>
+                            </div>
+                            <p class="report-desc">${item.hazard_description}</p>
+                            <div class="report-footer">
+                                <span class="report-user">
+                                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+                                    ${item.user_name}
+                                </span>
+                                <span>${parseFloat(item.latitude).toFixed(4)}, ${parseFloat(item.longitude).toFixed(4)}</span>
+                            </div>
+                        `;
+                        
+                        card.onclick = () => {
+                            map.setView([item.latitude, item.longitude], 16);
+                            marker.openPopup();
+                        };
+                        
+                        feed.appendChild(card);
+                    });
+                })
+                .catch(err => {
+                    console.error('Error fetching reports:', err);
+                });
+        }
+
+        // Form submission
+        document.getElementById('hazardForm').onsubmit = function(e) {
+            e.preventDefault();
+            
+            const payload = {
+                user_name: document.getElementById('user_name').value,
+                user_agent: navigator.userAgent,
+                device_info: document.getElementById('device_info').value,
+                latitude: document.getElementById('latitude').value,
+                longitude: document.getElementById('longitude').value,
+                hazard_category: document.getElementById('hazard_category').value,
+                hazard_description: document.getElementById('hazard_description').value
+            };
+
+            fetch('api/report_hazard.php', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify(payload)
+            })
+            .then(res => res.json())
+            .then(res => {
+                if (res.status === 'success') {
+                    // Reset form fields
+                    document.getElementById('hazard_description').value = '';
+                    document.getElementById('latitude').value = '';
+                    document.getElementById('longitude').value = '';
+                    
+                    if (activeMarker) {
+                        map.removeLayer(activeMarker);
+                        activeMarker = null;
+                    }
+
+                    // Reload feed
+                    loadReports();
+                } else {
+                    alert('Error reporting hazard: ' + res.message);
+                }
+            })
+            .catch(err => {
+                alert('Connection error. Please try again.');
+            });
+        };
+
+        // Get current exact geolocation and update map / form fields
+        document.getElementById('locateBtn').onclick = function() {
+            if (navigator.geolocation) {
+                const btn = this;
+                const originalContent = btn.innerHTML;
+                btn.disabled = true;
+                btn.innerHTML = 'Locating...';
+                
+                navigator.geolocation.getCurrentPosition(
+                    function(position) {
+                        const lat = position.coords.latitude;
+                        const lng = position.coords.longitude;
+                        
+                        document.getElementById('latitude').value = lat.toFixed(6);
+                        document.getElementById('longitude').value = lng.toFixed(6);
+                        
+                        const latlng = L.latLng(lat, lng);
+                        if (activeMarker) {
+                            activeMarker.setLatLng(latlng);
+                        } else {
+                            const selectorIcon = L.icon({
+                                iconUrl: 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-gold.png',
+                                shadowUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/0.7.7/images/marker-shadow.png',
+                                iconSize: [25, 41],
+                                iconAnchor: [12, 41],
+                                popupAnchor: [1, -34],
+                                shadowSize: [41, 41]
+                            });
+                            activeMarker = L.marker(latlng, { icon: selectorIcon, draggable: true }).addTo(map);
+                        }
+                        map.setView(latlng, 16);
+                        
+                        btn.disabled = false;
+                        btn.innerHTML = originalContent;
+                    },
+                    function(error) {
+                        alert('Error getting location: ' + error.message);
+                        btn.disabled = false;
+                        btn.innerHTML = originalContent;
+                    },
+                    { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+                );
+            } else {
+                alert('Geolocation is not supported by this browser.');
+            }
+        };
+
+        // Initialize on load
+        window.onload = () => {
+            initMap();
+            loadReports();
+        };
+    </script>
+</body>
+</html>
